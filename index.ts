@@ -11,7 +11,7 @@ class Email {
 }
 
 class Sms {
-  constructor(config: EmailConfig) {}
+  constructor(config: SmsConfig) {}
 }
 
 class SFTPAdapter {

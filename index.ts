@@ -1,37 +1,28 @@
-interface EmailConfig {
-  title: string
+export type EmailNotification = {
+  type: 'email'
+  to: string | string[]
+  subject: string
+  body: string
 }
 
-interface SmsConfig {
-  title: string
+export type SmsNotification = {
+  type: 'sms'
+  to: string | string[]
+  message: string
 }
 
-class Email {
-  constructor(config: EmailConfig) {}
+export type Notification = EmailNotification | SmsNotification
+
+export interface Adapter<T extends Notification = Notification> {
+  send(notification: T): Promise<void>
 }
 
-class Sms {
-  constructor(config: SmsConfig) {}
-}
+export class Notitia {
+  constructor(private adapters: Adapter[]) {}
 
-class SFTPAdapter {
-  send(email: Email) {}
-}
-
-class Notitia {
-  constructor(private adapters: Array<SFTPAdapter>) {}
-  send(...constructors: Array<Email | Sms>) {
-    for (const c of constructors) {
-      if (c instanceof Email) {
-        // this.adapters ...
-      }
+  async send(notification: Notification): Promise<void> {
+    for (const adapter of this.adapters) {
+      await adapter.send(notification)
     }
   }
 }
-
-const email = new Email({ title: 'Hello World' })
-const sms = new Sms({ title: 'Hello' })
-
-const notification = new Notitia([new SFTPAdapter()])
-
-notification.send(email, sms)

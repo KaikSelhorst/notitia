@@ -61,3 +61,29 @@ export class Notitia {
     })
   }
 }
+
+export function logger(): Middleware {
+  return async (ctx, next) => {
+    const start = Date.now()
+    console.log(`[notitia] → ${ctx.notification.type}`)
+    try {
+      await next()
+      console.log(`[notitia] ✓ ${ctx.notification.type} (${Date.now() - start}ms)`)
+    } catch (err) {
+      console.error(`[notitia] ✗ ${ctx.notification.type} (${Date.now() - start}ms)`, err)
+      throw err
+    }
+  }
+}
+
+export function timeout(ms: number): Middleware {
+  return async (ctx, next) => {
+    let timer: ReturnType<typeof setTimeout>
+    await Promise.race([
+      next().finally(() => clearTimeout(timer)),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`Timed out after ${ms}ms`)), ms)
+      }),
+    ])
+  }
+}

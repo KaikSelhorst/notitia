@@ -1,5 +1,11 @@
 import type { Middleware } from '../types'
 
+declare module '../types' {
+  interface Meta {
+    retryAttempt?: number
+  }
+}
+
 export function retry(options: { attempts: number; delayMs?: number }): Middleware {
   return async (ctx, next) => {
     let lastError: unknown

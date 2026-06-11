@@ -14,6 +14,15 @@ interface RateLimitEntry {
 export function rateLimit(options: RateLimitOptions): Middleware {
   const store = new Map<string, RateLimitEntry>()
 
+  const cleanup = setInterval(() => {
+    const now = Date.now()
+    for (const [key, entry] of store) {
+      if (now > entry.resetAt) store.delete(key)
+    }
+  }, options.windowMs)
+
+  cleanup.unref()
+
   return async (ctx, next) => {
     const key = options.key ? options.key(ctx) : defaultKey(ctx)
     const now = Date.now()
@@ -36,5 +45,5 @@ export function rateLimit(options: RateLimitOptions): Middleware {
 function defaultKey(ctx: Context): string {
   const { notification: n } = ctx
   const to = Array.isArray(n.to) ? n.to[0] : n.to
-  return `${n.type}:${to}`
+  return `${n.type}:${to ?? 'unknown'}`
 }

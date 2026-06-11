@@ -11,11 +11,20 @@ export type SmsNotification = {
   message: string
 }
 
-export type Notification = EmailNotification | SmsNotification
+export interface NotificationMap {
+  email: EmailNotification
+  sms: SmsNotification
+}
+
+export type Notification = NotificationMap[keyof NotificationMap]
+
+export interface Meta {
+  [key: string]: unknown
+}
 
 export interface Context<T extends Notification = Notification> {
   notification: T
-  meta: Record<string, unknown>
+  meta: Meta
 }
 
 export type Next = () => Promise<void>

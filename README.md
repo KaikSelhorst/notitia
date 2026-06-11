@@ -213,6 +213,49 @@ class TwilioAdapter implements Adapter<SmsNotification> {
 notitia.register('sms', new TwilioAdapter())
 ```
 
+## Extending Notification Types
+
+`NotificationMap` is an open interface — augment it to add new channels without touching the lib source:
+
+```ts
+import type { NotificationMap } from '.'
+
+type PushNotification = {
+  type: 'push'
+  to: string
+  title: string
+  body: string
+}
+
+declare module 'notitia' {
+  interface NotificationMap {
+    push: PushNotification
+  }
+}
+
+// now 'push' is a valid type everywhere
+notitia.register('push', new FCMAdapter())
+await notitia.send({ type: 'push', to: 'device-token', title: 'Hi', body: 'World' })
+```
+
+## Extending `meta`
+
+Each middleware can declare what it writes to `ctx.meta` via module augmentation:
+
+```ts
+declare module 'notitia' {
+  interface Meta {
+    myMiddlewareFlag?: boolean
+  }
+}
+```
+
+Built-in keys written by the lib:
+
+| Key | Middleware | Type |
+|---|---|---|
+| `retryAttempt` | `retry()` | `number` |
+
 ## Project Structure
 
 ```

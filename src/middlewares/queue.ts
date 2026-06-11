@@ -19,8 +19,9 @@ export class InMemoryQueue implements QueueDriver {
 
   async drain(handler: (notification: Notification) => Promise<void>): Promise<void> {
     while (this.items.length) {
-      const item = this.items.shift()!
+      const item = this.items[0]!
       await handler(item)
+      this.items.shift()
     }
   }
 

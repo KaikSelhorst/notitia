@@ -4,9 +4,11 @@ import type { Adapter, Context, Middleware, Notification } from './types'
 export class Notitia {
   private middlewares: Middleware[] = []
   private adapters = new Map<Notification['type'], Adapter>()
+  private pipeline: ReturnType<typeof compose> | null = null
 
   use(middleware: Middleware): this {
     this.middlewares.push(middleware)
+    this.pipeline = null
     return this
   }
 
@@ -16,14 +18,20 @@ export class Notitia {
   }
 
   async fanOut(...notifications: Notification[]): Promise<void> {
-    await Promise.all(notifications.map((n) => this.send(n)))
+    const results = await Promise.allSettled(notifications.map((n) => this.send(n)))
+
+    const errors = results
+      .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+      .map((r) => r.reason)
+
+    if (errors.length) throw new AggregateError(errors, `${errors.length} notification(s) failed`)
   }
 
   async send(notification: Notification): Promise<void> {
+    this.pipeline ??= compose(this.middlewares)
     const ctx: Context = { notification, meta: {} }
-    const pipeline = compose(this.middlewares)
 
-    await pipeline(ctx, async () => {
+    await this.pipeline(ctx, async () => {
       const adapter = this.adapters.get(notification.type)
       if (!adapter) throw new Error(`No adapter registered for "${notification.type}"`)
       await adapter.send(ctx)

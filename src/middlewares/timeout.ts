@@ -18,8 +18,9 @@ export function timeout(ms: number): Middleware {
       next().finally(() => clearTimeout(timer)),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
-          controller.abort(new TimeoutError(ms))
-          reject(new TimeoutError(ms))
+          const error = new TimeoutError(ms)
+          controller.abort(error)
+          reject(error)
         }, ms)
       }),
     ])

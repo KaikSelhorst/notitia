@@ -18,6 +18,7 @@ export function retry(options: RetryOptions): Middleware {
     for (let attempt = 1; attempt <= options.attempts; attempt++) {
       try {
         await next()
+        ctx.meta.retryAttempt = undefined
         return
       } catch (err) {
         lastError = err

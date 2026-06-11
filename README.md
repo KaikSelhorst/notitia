@@ -53,13 +53,42 @@ Order matters: placing `timeout` before `retry` means the timeout applies to all
 
 ## `fanOut`
 
-Dispatch multiple notifications in parallel, each running through its own pipeline:
+Dispatch multiple notifications in parallel, each running through its own pipeline. Requires at least one notification.
 
 ```ts
 await notitia.fanOut(
   { type: 'email', to: 'a@b.com', subject: 'Hello', body: 'World' },
   { type: 'sms', to: '+5511999999999', message: 'Hello' }
 )
+```
+
+If one or more fail, a `FanOutError` is thrown with the full context of each failure:
+
+```ts
+import { FanOutError } from '.'
+
+try {
+  await notitia.fanOut(email, sms)
+} catch (err) {
+  if (err instanceof FanOutError) {
+    for (const { notification, reason } of err.failures) {
+      console.error(`Failed to send ${notification.type}:`, reason)
+    }
+  }
+}
+```
+
+## `fork`
+
+Create a new `Notitia` instance that inherits the parent's middleware stack but starts with no adapters:
+
+```ts
+const base = new Notitia()
+  .use(logger())
+  .use(retry({ attempts: 3 }))
+
+const emailNotitia = base.fork().register('email', new SendgridAdapter())
+const smsNotitia   = base.fork().register('sms', new TwilioAdapter())
 ```
 
 ## `rateLimit`
@@ -102,7 +131,12 @@ await producer.send({ type: 'email', to: 'a@b.com', subject: 'Hello', body: 'Wor
 await q.drain(n => worker.send(n))
 ```
 
-Swap `InMemoryQueue` for any driver that implements `QueueDriver` (Redis, BullMQ, etc.).
+There are two contracts:
+
+- `QueueDriver` — only `enqueue`. Use for drivers that have their own consumer (BullMQ `Worker`, SQS, etc.)
+- `DrainableQueue extends QueueDriver` — adds `drain`. Use when you control both producer and consumer (`InMemoryQueue`, Redis list).
+
+Swap `InMemoryQueue` for any driver that fits your infrastructure.
 
 ### Using with BullMQ
 
@@ -185,6 +219,21 @@ if (process.env.NODE_ENV !== 'production') {
 }
 ```
 
+## `retry` with observability
+
+Use `onRetry` to integrate with metrics or logging on each attempt:
+
+```ts
+notitia.use(retry({
+  attempts: 3,
+  baseDelay: 200,
+  onRetry: (attempt, err) => {
+    console.warn(`retry attempt ${attempt}:`, err)
+    metrics.increment('notification.retry', { attempt })
+  },
+}))
+```
+
 ## Error Handling
 
 All errors thrown by the lib extend `NotitiaError`, so you can catch them specifically:
@@ -212,6 +261,7 @@ try {
 | `AdapterNotFoundError` | `type: string` | `send()` |
 | `RateLimitError` | `key: string` | `rateLimit()` |
 | `TimeoutError` | `ms: number` | `timeout()` |
+| `FanOutError` | `failures: Array<{ notification, reason }>` | `fanOut()` |
 
 ## Custom Middleware
 
@@ -297,7 +347,7 @@ src/
     retry.ts
     timeout.ts
     rate-limit.ts
-    queue.ts            — QueueDriver interface + queue middleware
+    queue.ts            — QueueDriver, DrainableQueue interfaces + queue middleware
     dry-run.ts
   queues/
     in-memory.ts        — InMemoryQueue implementation

@@ -1,7 +1,7 @@
 import { RateLimitError } from '../errors'
 import type { Context, Middleware } from '../types'
 
-interface RateLimitOptions {
+export interface RateLimitOptions {
   limit: number
   windowMs: number
   key?: (ctx: Context) => string

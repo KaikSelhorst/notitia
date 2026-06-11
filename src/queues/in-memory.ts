@@ -1,7 +1,7 @@
-import type { QueueDriver } from '../middlewares/queue'
+import type { DrainableQueue } from '../middlewares/queue'
 import type { Notification } from '../types'
 
-export class InMemoryQueue implements QueueDriver {
+export class InMemoryQueue implements DrainableQueue {
   private items: Notification[] = []
 
   async enqueue(notification: Notification): Promise<void> {

@@ -3,6 +3,7 @@ import type { Middleware } from '../types'
 export interface RetryOptions {
   attempts: number
   baseDelay?: number
+  onRetry?: (attempt: number, error: unknown) => void
 }
 
 declare module '../types' {
@@ -22,6 +23,7 @@ export function retry(options: RetryOptions): Middleware {
         lastError = err
         if (attempt < options.attempts) {
           ctx.meta.retryAttempt = attempt
+          options.onRetry?.(attempt, err)
           if (options.baseDelay) await sleep(options.baseDelay * 2 ** (attempt - 1))
         }
       }

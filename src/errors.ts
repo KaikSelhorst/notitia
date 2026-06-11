@@ -1,3 +1,5 @@
+import type { Notification } from './types'
+
 export class NotitiaError extends Error {
   constructor(message: string) {
     super(message)
@@ -29,5 +31,14 @@ export class TimeoutError extends NotitiaError {
     super(`Timed out after ${ms}ms`)
     this.name = 'TimeoutError'
     this.ms = ms
+  }
+}
+
+export class FanOutError extends NotitiaError {
+  readonly failures: Array<{ notification: Notification; reason: unknown }>
+  constructor(failures: Array<{ notification: Notification; reason: unknown }>) {
+    super(`${failures.length} notification(s) failed`)
+    this.name = 'FanOutError'
+    this.failures = failures
   }
 }

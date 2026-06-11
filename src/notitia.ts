@@ -1,6 +1,6 @@
 import { compose } from './compose'
 import type { Pipeline } from './compose'
-import { AdapterNotFoundError } from './errors'
+import { AdapterNotFoundError, FanOutError } from './errors'
 import type { Adapter, Context, Middleware, Notification } from './types'
 
 export class Notitia {
@@ -19,14 +19,24 @@ export class Notitia {
     return this
   }
 
+  fork(): Notitia {
+    const instance = new Notitia()
+    instance.middlewares = [...this.middlewares]
+    return instance
+  }
+
   async fanOut(...notifications: [Notification, ...Notification[]]): Promise<void> {
     const results = await Promise.allSettled(notifications.map((n) => this.send(n)))
 
-    const errors = results
-      .filter((r): r is PromiseRejectedResult => r.status === 'rejected')
-      .map((r) => r.reason)
+    const failures = results
+      .map((result, i) => ({ result, notification: notifications[i]! }))
+      .filter(({ result }) => result.status === 'rejected')
+      .map(({ result, notification }) => ({
+        notification,
+        reason: (result as PromiseRejectedResult).reason,
+      }))
 
-    if (errors.length) throw new AggregateError(errors, `${errors.length} notification(s) failed`)
+    if (failures.length) throw new FanOutError(failures)
   }
 
   async send(notification: Notification): Promise<void> {

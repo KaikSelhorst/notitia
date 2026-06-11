@@ -13,6 +13,8 @@ declare module '../types' {
 }
 
 export function retry(options: RetryOptions): Middleware {
+  if (options.attempts < 1) throw new Error('retry: attempts must be >= 1')
+
   return async (ctx, next) => {
     let lastError: unknown
     for (let attempt = 1; attempt <= options.attempts; attempt++) {

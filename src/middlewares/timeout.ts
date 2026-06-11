@@ -8,6 +8,8 @@ declare module '../types' {
 }
 
 export function timeout(ms: number): Middleware {
+  if (ms <= 0 || !Number.isFinite(ms)) throw new Error('timeout: ms must be a finite positive number')
+
   return async (ctx, next) => {
     const controller = new AbortController()
     ctx.meta.signal = controller.signal

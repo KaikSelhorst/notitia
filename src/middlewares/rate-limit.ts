@@ -14,6 +14,9 @@ interface RateLimitEntry {
 }
 
 export function rateLimit(options: RateLimitOptions): Middleware {
+  if (options.limit < 1) throw new Error('rateLimit: limit must be >= 1')
+  if (options.windowMs <= 0) throw new Error('rateLimit: windowMs must be > 0')
+
   const store = new Map<string, RateLimitEntry>()
   const maxKeys = options.maxKeys ?? 10_000
 

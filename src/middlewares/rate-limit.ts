@@ -5,6 +5,7 @@ export interface RateLimitOptions {
   limit: number
   windowMs: number
   key?: (ctx: Context) => string
+  maxKeys?: number
 }
 
 interface RateLimitEntry {
@@ -14,6 +15,7 @@ interface RateLimitEntry {
 
 export function rateLimit(options: RateLimitOptions): Middleware {
   const store = new Map<string, RateLimitEntry>()
+  const maxKeys = options.maxKeys ?? 10_000
 
   const cleanup = setInterval(() => {
     const now = Date.now()
@@ -30,6 +32,10 @@ export function rateLimit(options: RateLimitOptions): Middleware {
     const entry = store.get(key)
 
     if (!entry || now > entry.resetAt) {
+      if (store.size >= maxKeys) {
+        const oldest = store.keys().next().value
+        if (oldest !== undefined) store.delete(oldest)
+      }
       store.set(key, { count: 1, resetAt: now + options.windowMs })
       return await next()
     }

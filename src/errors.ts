@@ -4,6 +4,7 @@ export class NotitiaError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'NotitiaError'
+    Error.captureStackTrace?.(this, this.constructor)
   }
 }
 
@@ -34,11 +35,12 @@ export class TimeoutError extends NotitiaError {
   }
 }
 
-export class FanOutError extends NotitiaError {
+export class FanOutError extends AggregateError {
   readonly failures: Array<{ notification: Notification; reason: unknown }>
   constructor(failures: Array<{ notification: Notification; reason: unknown }>) {
-    super(`${failures.length} notification(s) failed`)
+    super(failures.map((f) => f.reason), `${failures.length} notification(s) failed`)
     this.name = 'FanOutError'
     this.failures = failures
+    Error.captureStackTrace?.(this, this.constructor)
   }
 }

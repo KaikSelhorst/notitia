@@ -15,6 +15,9 @@ export class Notitia {
   }
 
   register<T extends Notification>(type: T['type'], adapter: Adapter<T>): this {
+    if (this.adapters.has(type)) {
+      console.warn(`[notitia] adapter for "${type}" is being overwritten`)
+    }
     this.adapters.set(type, adapter)
     return this
   }

@@ -104,7 +104,12 @@ notitia.use(rateLimit({
   windowMs: 60_000,
   key: (ctx) => ctx.notification.type,
 }))
+
+// cap the in-memory store to avoid unbounded growth (default: 10_000)
+notitia.use(rateLimit({ limit: 3, windowMs: 60_000, maxKeys: 5_000 }))
 ```
+
+When `maxKeys` is reached, the oldest entry is evicted (FIFO) to make room for the new key.
 
 ## `queue` + `InMemoryQueue`
 
@@ -208,6 +213,26 @@ const producer = new Notitia()
 const redisQueue = new RedisQueue()
 await redisQueue.drain(n => worker.send(n))
 ```
+
+## Cancellation via `AbortSignal`
+
+The `timeout()` middleware sets `ctx.meta.signal` with an `AbortSignal`. Adapters that support cancellation should use it to stop in-flight requests when the timeout fires — preventing phantom sends when used alongside `retry`.
+
+```ts
+import type { Adapter, Context, EmailNotification } from '.'
+
+class SendgridAdapter implements Adapter<EmailNotification> {
+  async send(ctx: Context<EmailNotification>) {
+    await fetch('https://api.sendgrid.com/v3/mail/send', {
+      method: 'POST',
+      signal: ctx.meta.signal,  // aborted if timeout fires
+      body: JSON.stringify(ctx.notification),
+    })
+  }
+}
+```
+
+If no `timeout()` middleware is present, `ctx.meta.signal` is `undefined`.
 
 ## `dryRun`
 

@@ -15,6 +15,10 @@ export class Notitia {
     return this
   }
 
+  async fanOut(...notifications: Notification[]): Promise<void> {
+    await Promise.all(notifications.map((n) => this.send(n)))
+  }
+
   async send(notification: Notification): Promise<void> {
     const ctx: Context = { notification, meta: {} }
     const pipeline = compose(this.middlewares)

@@ -1,6 +1,6 @@
 # notitia
 
-A lightweight notification library with a middleware pipeline. Send emails, SMS, and more through a composable chain of middlewares — logging, retry, timeout, and custom adapters.
+A lightweight notification library with a middleware pipeline. Send emails, SMS, and more through a composable chain of middlewares — logging, retry, timeout, rate limiting, queuing, and custom adapters.
 
 ## Install
 
@@ -47,16 +47,154 @@ Order matters: placing `timeout` before `retry` means the timeout applies to all
 | `logger()` | Logs type, status, and elapsed time |
 | `timeout(ms)` | Rejects if the pipeline takes longer than `ms` |
 | `retry({ attempts, delayMs? })` | Retries on failure with linear backoff |
+| `rateLimit({ limit, windowMs })` | Limits notifications per recipient per time window |
+| `queue(driver)` | Pushes to a queue instead of sending immediately |
+| `dryRun()` | Intercepts the pipeline and logs without sending |
+
+## `fanOut`
+
+Dispatch multiple notifications in parallel, each running through its own pipeline:
+
+```ts
+await notitia.fanOut(
+  { type: 'email', to: 'a@b.com', subject: 'Hello', body: 'World' },
+  { type: 'sms', to: '+5511999999999', message: 'Hello' }
+)
+```
+
+## `rateLimit`
+
+Limits how many notifications can be sent to the same recipient within a time window. Default key is `type:to`.
+
+```ts
+notitia.use(rateLimit({ limit: 3, windowMs: 60_000 }))
+
+// custom key
+notitia.use(rateLimit({
+  limit: 5,
+  windowMs: 60_000,
+  key: (ctx) => ctx.notification.type,
+}))
+```
+
+## `queue` + `InMemoryQueue`
+
+The `queue` middleware is the producer — it pushes to a store and does not call the adapter. A separate worker drains the queue when ready.
+
+```ts
+import { InMemoryQueue, queue, Notitia } from '.'
+
+const q = new InMemoryQueue()
+
+// producer: receives requests and enqueues them
+const producer = new Notitia()
+  .use(logger())
+  .use(queue(q))
+
+// worker: processes the queue (background job, cron, etc.)
+const worker = new Notitia()
+  .use(retry({ attempts: 3, delayMs: 500 }))
+  .register('email', new SendgridAdapter())
+
+await producer.send({ type: 'email', to: 'a@b.com', subject: 'Hello', body: 'World' })
+
+// drain queue
+await q.drain(n => worker.send(n))
+```
+
+Swap `InMemoryQueue` for any driver that implements `QueueDriver` (Redis, BullMQ, etc.).
+
+### Using with BullMQ
+
+```bash
+bun add bullmq
+```
+
+```ts
+import { Queue, Worker } from 'bullmq'
+import { Notitia, queue, retry } from 'notitia'
+import type { QueueDriver, Notification } from 'notitia'
+
+const connection = { host: 'localhost', port: 6379 }
+
+class BullMQDriver implements QueueDriver {
+  private bull = new Queue('notifications', { connection })
+
+  async enqueue(notification: Notification): Promise<void> {
+    await this.bull.add(notification.type, notification)
+  }
+}
+
+// producer
+const producer = new Notitia()
+  .use(queue(new BullMQDriver()))
+
+await producer.send({ type: 'email', to: 'a@b.com', subject: 'Hello', body: 'World' })
+
+// worker (separate process)
+const worker = new Notitia()
+  .use(retry({ attempts: 3, delayMs: 500 }))
+  .register('email', new SendgridAdapter())
+
+new Worker('notifications', async (job) => {
+  await worker.send(job.data)
+}, { connection })
+```
+
+### Using with Redis (Bun built-in)
+
+No extra dependencies — Bun ships a Redis client out of the box.
+
+```ts
+import { Redis } from 'bun'
+import type { QueueDriver, Notification } from 'notitia'
+
+class RedisQueue implements QueueDriver {
+  private redis = new Redis()
+  private key = 'notitia:queue'
+
+  async enqueue(notification: Notification): Promise<void> {
+    await this.redis.rpush(this.key, JSON.stringify(notification))
+  }
+
+  async drain(handler: (n: Notification) => Promise<void>): Promise<void> {
+    while (true) {
+      const item = await this.redis.lpop(this.key)
+      if (!item) break
+      await handler(JSON.parse(item) as Notification)
+    }
+  }
+}
+
+// producer
+const producer = new Notitia()
+  .use(queue(new RedisQueue()))
+
+// worker
+const redisQueue = new RedisQueue()
+await redisQueue.drain(n => worker.send(n))
+```
+
+## `dryRun`
+
+Intercepts the entire pipeline — logs the notification and never calls the adapter. Add it conditionally:
+
+```ts
+if (process.env.NODE_ENV !== 'production') {
+  notitia.use(dryRun())
+}
+```
 
 ## Custom Middleware
 
 ```ts
 import type { Middleware } from '.'
 
-function dryRun(): Middleware {
+function myMiddleware(): Middleware {
   return async (ctx, next) => {
-    if (ctx.meta.dryRun) return
+    // before
     await next()
+    // after
   }
 }
 ```
@@ -86,5 +224,8 @@ src/
     logger.ts
     retry.ts
     timeout.ts
+    rate-limit.ts
+    queue.ts
+    dry-run.ts
 index.ts                — public API
 ```

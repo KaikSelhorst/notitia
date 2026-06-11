@@ -1,6 +1,6 @@
 export { dryRun } from './dry-run'
 export { logger } from './logger'
-export { InMemoryQueue, queue } from './queue'
+export { queue } from './queue'
 export { rateLimit } from './rate-limit'
 export { retry } from './retry'
 export { timeout } from './timeout'

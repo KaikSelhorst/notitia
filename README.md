@@ -23,7 +23,7 @@ class SendgridAdapter implements Adapter<EmailNotification> {
 const notitia = new Notitia()
   .use(logger())
   .use(timeout(5_000))
-  .use(retry({ attempts: 3, delayMs: 200 }))
+  .use(retry({ attempts: 3, baseDelay: 200 }))
   .register('email', new SendgridAdapter())
 
 await notitia.send({ type: 'email', to: 'a@b.com', subject: 'Hello', body: 'World' })
@@ -46,7 +46,7 @@ Order matters: placing `timeout` before `retry` means the timeout applies to all
 |---|---|
 | `logger()` | Logs type, status, and elapsed time |
 | `timeout(ms)` | Rejects if the pipeline takes longer than `ms` |
-| `retry({ attempts, delayMs? })` | Retries on failure with linear backoff |
+| `retry({ attempts, baseDelay? })` | Retries on failure with exponential backoff |
 | `rateLimit({ limit, windowMs })` | Limits notifications per recipient per time window |
 | `queue(driver)` | Pushes to a queue instead of sending immediately |
 | `dryRun()` | Intercepts the pipeline and logs without sending |
@@ -93,7 +93,7 @@ const producer = new Notitia()
 
 // worker: processes the queue (background job, cron, etc.)
 const worker = new Notitia()
-  .use(retry({ attempts: 3, delayMs: 500 }))
+  .use(retry({ attempts: 3, baseDelay: 500 }))
   .register('email', new SendgridAdapter())
 
 await producer.send({ type: 'email', to: 'a@b.com', subject: 'Hello', body: 'World' })
@@ -133,7 +133,7 @@ await producer.send({ type: 'email', to: 'a@b.com', subject: 'Hello', body: 'Wor
 
 // worker (separate process)
 const worker = new Notitia()
-  .use(retry({ attempts: 3, delayMs: 500 }))
+  .use(retry({ attempts: 3, baseDelay: 500 }))
   .register('email', new SendgridAdapter())
 
 new Worker('notifications', async (job) => {
@@ -184,6 +184,34 @@ if (process.env.NODE_ENV !== 'production') {
   notitia.use(dryRun())
 }
 ```
+
+## Error Handling
+
+All errors thrown by the lib extend `NotitiaError`, so you can catch them specifically:
+
+```ts
+import { AdapterNotFoundError, RateLimitError, TimeoutError } from '.'
+
+try {
+  await notitia.send({ type: 'email', to: 'a@b.com', subject: 'Hello', body: 'World' })
+} catch (err) {
+  if (err instanceof RateLimitError) {
+    console.warn('throttled:', err.key)
+  } else if (err instanceof TimeoutError) {
+    console.warn('timed out after', err.ms, 'ms')
+  } else if (err instanceof AdapterNotFoundError) {
+    console.error('no adapter for', err.type)
+  } else {
+    throw err
+  }
+}
+```
+
+| Class | Property | Thrown by |
+|---|---|---|
+| `AdapterNotFoundError` | `type: string` | `send()` |
+| `RateLimitError` | `key: string` | `rateLimit()` |
+| `TimeoutError` | `ms: number` | `timeout()` |
 
 ## Custom Middleware
 
@@ -261,14 +289,17 @@ Built-in keys written by the lib:
 ```
 src/
   types.ts              — core types and interfaces
-  compose.ts            — pipeline engine
+  compose.ts            — pipeline engine and Pipeline type
   notitia.ts            — main class
+  errors.ts             — NotitiaError, AdapterNotFoundError, RateLimitError, TimeoutError
   middlewares/
     logger.ts
     retry.ts
     timeout.ts
     rate-limit.ts
-    queue.ts
+    queue.ts            — QueueDriver interface + queue middleware
     dry-run.ts
+  queues/
+    in-memory.ts        — InMemoryQueue implementation
 index.ts                — public API
 ```

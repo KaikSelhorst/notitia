@@ -1,3 +1,4 @@
+import { RateLimitError } from '../errors'
 import type { Context, Middleware } from '../types'
 
 interface RateLimitOptions {
@@ -34,7 +35,7 @@ export function rateLimit(options: RateLimitOptions): Middleware {
     }
 
     if (entry.count >= options.limit) {
-      throw new Error(`Rate limit exceeded for "${key}"`)
+      throw new RateLimitError(key)
     }
 
     entry.count++

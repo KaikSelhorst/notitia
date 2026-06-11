@@ -1,7 +1,9 @@
 import type { Context, Middleware, Next } from './types'
 
-export function compose(middlewares: Middleware[]) {
-  return (ctx: Context, final: Next): Promise<void> => {
+export type Pipeline = (ctx: Context, final: Next) => Promise<void>
+
+export function compose(middlewares: Middleware[]): Pipeline {
+  return (ctx, final) => {
     function dispatch(i: number): Promise<void> {
       const fn = middlewares[i]
       if (!fn) return final()

@@ -16,7 +16,7 @@ class TwilioAdapter implements Adapter<SmsNotification> {
 const notitia = new Notitia()
   .use(logger())
   .use(timeout(5_000))
-  .use(retry({ attempts: 3, delayMs: 200 }))
+  .use(retry({ attempts: 3, baseDelay: 200 }))
   .register('email', new SendgridAdapter())
   .register('sms', new TwilioAdapter())
 

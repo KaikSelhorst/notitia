@@ -1,12 +1,17 @@
 import type { Middleware } from '../types'
 
+export interface RetryOptions {
+  attempts: number
+  baseDelay?: number
+}
+
 declare module '../types' {
   interface Meta {
     retryAttempt?: number
   }
 }
 
-export function retry(options: { attempts: number; delayMs?: number }): Middleware {
+export function retry(options: RetryOptions): Middleware {
   return async (ctx, next) => {
     let lastError: unknown
     for (let attempt = 1; attempt <= options.attempts; attempt++) {
@@ -17,7 +22,7 @@ export function retry(options: { attempts: number; delayMs?: number }): Middlewa
         lastError = err
         if (attempt < options.attempts) {
           ctx.meta.retryAttempt = attempt
-          if (options.delayMs) await sleep(options.delayMs * attempt)
+          if (options.baseDelay) await sleep(options.baseDelay * 2 ** (attempt - 1))
         }
       }
     }

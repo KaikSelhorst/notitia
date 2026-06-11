@@ -1,10 +1,12 @@
 import { compose } from './compose'
+import type { Pipeline } from './compose'
+import { AdapterNotFoundError } from './errors'
 import type { Adapter, Context, Middleware, Notification } from './types'
 
 export class Notitia {
   private middlewares: Middleware[] = []
-  private adapters = new Map<Notification['type'], Adapter>()
-  private pipeline: ReturnType<typeof compose> | null = null
+  private adapters = new Map<Notification['type'], Adapter<any>>()
+  private pipeline: Pipeline | null = null
 
   use(middleware: Middleware): this {
     this.middlewares.push(middleware)
@@ -13,11 +15,11 @@ export class Notitia {
   }
 
   register<T extends Notification>(type: T['type'], adapter: Adapter<T>): this {
-    this.adapters.set(type, adapter as Adapter)
+    this.adapters.set(type, adapter)
     return this
   }
 
-  async fanOut(...notifications: Notification[]): Promise<void> {
+  async fanOut(...notifications: [Notification, ...Notification[]]): Promise<void> {
     const results = await Promise.allSettled(notifications.map((n) => this.send(n)))
 
     const errors = results
@@ -33,7 +35,7 @@ export class Notitia {
 
     await this.pipeline(ctx, async () => {
       const adapter = this.adapters.get(notification.type)
-      if (!adapter) throw new Error(`No adapter registered for "${notification.type}"`)
+      if (!adapter) throw new AdapterNotFoundError(notification.type)
       await adapter.send(ctx)
     })
   }
